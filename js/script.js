@@ -267,7 +267,7 @@ async function uploadObsPhotos(obsId) {
   const result = [];
   for (const p of photos) {
     if (p.type === 'existing') {
-      result.push({ url: p.url, pins: Array.isArray(p.pins) ? p.pins : [] });
+      result.push({ url: p.url, pins: Array.isArray(p.pins) ? p.pins : [], caption: cleanPhotoCaption(p.caption) });
       continue;
     }
     const safeName = p.name.replace(/[^a-zA-Z0-9.\-_]/g, '_');
@@ -284,7 +284,7 @@ async function uploadObsPhotos(obsId) {
       .storage
       .from(STORAGE_BUCKET)
       .getPublicUrl(path);
-    result.push({ url: publicUrlData.publicUrl, pins: Array.isArray(p.pins) ? p.pins : [] });
+    result.push({ url: publicUrlData.publicUrl, pins: Array.isArray(p.pins) ? p.pins : [], caption: cleanPhotoCaption(p.caption) });
   }
   return result;
 }
@@ -810,7 +810,8 @@ function addObs(existing) {
           const isObj = p && typeof p === 'object';
           const url = isObj ? p.url : p;
           const pins = isObj && Array.isArray(p.pins) ? p.pins : [];
-          return { type: 'existing', url, dataUrl: url, pins };
+          const caption = isObj && typeof p.caption === 'string' ? p.caption : '';
+          return { type: 'existing', url, dataUrl: url, pins, caption };
         })
       : []
   };
@@ -1013,15 +1014,68 @@ document.getElementById('file-input-gallery').addEventListener('change', functio
 function renderPhotoGrid(id) {
   const grid = document.getElementById('preview-' + id);
   if (!grid || !obsData[id]) return;
+  grid.classList.add('captioned');
+  // PIN COMMENTS DISABLED (Dec 2026): the pin-count badge used to sit right
+  // after the <img> below as  ${pinCountBadge(p)}  — put it back there to restore.
   grid.innerHTML = obsData[id].photos.map((p, idx) => `
-    <div class="photo-thumb">
-      <img src="${p.dataUrl}" alt="Site photo">
-      ${pinCountBadge(p)}
-      <button class="thumb-clear" onclick="removePhoto(${id}, ${idx})">&#x2715;</button>
+    <div class="photo-cap-item">
+      <div class="photo-thumb">
+        <img src="${p.dataUrl}" alt="Site photo">
+        <button class="thumb-clear" onclick="removePhoto(${id}, ${idx})">&#x2715;</button>
+      </div>
+      ${photoCaptionFieldHtml(p)}
     </div>
   `).join('');
-  Array.from(grid.querySelectorAll('.photo-thumb img')).forEach((img, idx) => {
-    img.addEventListener('click', () => openPhotoAnnotator(obsData[id].photos[idx]));
+  bindPhotoCaptionInputs(grid, obsData[id].photos);
+  // PIN COMMENTS DISABLED (Dec 2026) — photo-tap opens the pin/comment
+  // annotator. Turned off for Architectural in favour of the per-photo
+  // note below each photo. To bring it back, uncomment these 3 lines
+  // (and the pinCountBadge line in the template above).
+  // Array.from(grid.querySelectorAll('.photo-thumb img')).forEach((img, idx) => {
+  //   img.addEventListener('click', () => openPhotoAnnotator(obsData[id].photos[idx]));
+  // });
+}
+
+// ==========================================================================
+// Photo note / caption (Dec 2026) — Architectural + Periodic only.
+// An optional short note typed under each photo; it travels with the
+// photo as { url, pins, caption } and the report prints it (max 2 lines,
+// plain text, no bullet) in the space under that photo. Blank = nothing
+// printed. Operates on the LIVE photo object (same idea as the pin
+// annotator), so whatever array the photo lives in gets the caption.
+// ==========================================================================
+const PHOTO_CAPTION_MAX = 120;
+
+function cleanPhotoCaption(text) {
+  return String(text || '').replace(/\s+/g, ' ').trim().slice(0, PHOTO_CAPTION_MAX);
+}
+
+function escapeCaptionHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function photoCaptionFieldHtml(p) {
+  const val = escapeCaptionHtml(p.caption || '');
+  const len = (p.caption || '').length;
+  return `
+      <div class="photo-cap-field">
+        <textarea class="photo-cap-input" rows="2" maxlength="${PHOTO_CAPTION_MAX}"
+          placeholder="Note about this photo (optional, max 2 lines)">${val}</textarea>
+        <span class="photo-cap-count">${len}/${PHOTO_CAPTION_MAX}</span>
+      </div>`;
+}
+
+function bindPhotoCaptionInputs(grid, photosArr) {
+  Array.from(grid.querySelectorAll('.photo-cap-input')).forEach((ta, idx) => {
+    ta.addEventListener('input', () => {
+      // no line breaks — the report prints it as one flowing note
+      if (/\n/.test(ta.value)) ta.value = ta.value.replace(/\n+/g, ' ');
+      if (photosArr[idx]) photosArr[idx].caption = ta.value;
+      const counter = ta.parentElement.querySelector('.photo-cap-count');
+      if (counter) counter.textContent = ta.value.length + '/' + PHOTO_CAPTION_MAX;
+    });
   });
 }
 function removePhoto(id, index) {

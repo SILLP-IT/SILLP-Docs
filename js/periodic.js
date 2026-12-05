@@ -170,16 +170,27 @@ function handlePeriodicPhotoFiles(fileList) {
 function renderPeriodicPhotoGrid() {
   const grid = document.getElementById('per-photo-preview');
   if (!grid) return;
+  grid.classList.add('captioned');
+  // PIN COMMENTS DISABLED (Dec 2026): the pin-count badge used to sit right
+  // after the <img> below as  ${pinCountBadge(p)}  — put it back there to restore.
   grid.innerHTML = periodicPhotos.map((p, idx) => `
-    <div class="photo-thumb">
-      <img src="${p.dataUrl}" alt="Site photo">
-      ${pinCountBadge(p)}
-      <button class="thumb-clear" onclick="removePeriodicPhoto(${idx})">&#x2715;</button>
+    <div class="photo-cap-item">
+      <div class="photo-thumb">
+        <img src="${p.dataUrl}" alt="Site photo">
+        <button class="thumb-clear" onclick="removePeriodicPhoto(${idx})">&#x2715;</button>
+      </div>
+      ${photoCaptionFieldHtml(p)}
     </div>
   `).join('');
-  Array.from(grid.querySelectorAll('.photo-thumb img')).forEach((img, idx) => {
-    img.addEventListener('click', () => openPhotoAnnotator(periodicPhotos[idx]));
-  });
+  // Optional note under each photo — shared helper from script.js.
+  bindPhotoCaptionInputs(grid, periodicPhotos);
+  // PIN COMMENTS DISABLED (Dec 2026) — photo-tap opens the pin/comment
+  // annotator. Turned off for Periodic in favour of the per-photo note.
+  // To bring it back, uncomment these 3 lines (and the pinCountBadge
+  // line in the template above).
+  // Array.from(grid.querySelectorAll('.photo-thumb img')).forEach((img, idx) => {
+  //   img.addEventListener('click', () => openPhotoAnnotator(periodicPhotos[idx]));
+  // });
 }
 
 function removePeriodicPhoto(index) {
@@ -266,7 +277,7 @@ async function uploadPeriodicPhotos() {
   const result = [];
   for (const p of periodicPhotos) {
     if (p.type === 'existing') {
-      result.push({ url: p.url, pins: Array.isArray(p.pins) ? p.pins : [] });
+      result.push({ url: p.url, pins: Array.isArray(p.pins) ? p.pins : [], caption: cleanPhotoCaption(p.caption) });
       continue;
     }
     const safeName = p.name.replace(/[^a-zA-Z0-9.\-_]/g, '_');
@@ -283,7 +294,7 @@ async function uploadPeriodicPhotos() {
       .storage
       .from(PERIODIC_STORAGE_BUCKET)
       .getPublicUrl(path);
-    result.push({ url: publicUrlData.publicUrl, pins: Array.isArray(p.pins) ? p.pins : [] });
+    result.push({ url: publicUrlData.publicUrl, pins: Array.isArray(p.pins) ? p.pins : [], caption: cleanPhotoCaption(p.caption) });
   }
   return result;
 }
@@ -485,7 +496,8 @@ async function resumePeriodicDraft(id) {
           const isObj = p && typeof p === 'object';
           const url = isObj ? p.url : p;
           const pins = isObj && Array.isArray(p.pins) ? p.pins : [];
-          return { type: 'existing', url, dataUrl: url, pins };
+          const caption = isObj && typeof p.caption === 'string' ? p.caption : '';
+          return { type: 'existing', url, dataUrl: url, pins, caption };
         })
       : [];
     renderPeriodicPhotoGrid();
